@@ -1,11 +1,15 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
 import {
   Asset,
   BASE_FEE,
   Horizon,
   Keypair,
+  Memo,
   Networks,
   Operation,
   StellarToml,
+  StrKey,
+  Transaction,
   TransactionBuilder,
   WebAuth,
 } from "@stellar/stellar-sdk";
@@ -16,6 +20,7 @@ type OperationName = z.infer<typeof operationSchema>;
 
 const domain = "testanchor.stellar.org";
 const assetCode = "USDC";
+export const sessionMaxAge = 30 * 60;
 const horizon = new Horizon.Server("https://horizon-testnet.stellar.org");
 const limitsSchema = z.object({
   enabled: z.boolean(),
@@ -33,12 +38,16 @@ const amountSchema = z.union([z.string(), z.number()]);
 const transactionSchema = z.object({
   id: z.string(),
   status: z.string(),
+  kind: z.string().optional(),
   amount_in: amountSchema.nullish(),
   amount_in_asset: z.string().nullish(),
   amount_out: amountSchema.nullish(),
   amount_out_asset: z.string().nullish(),
   amount_fee: amountSchema.nullish(),
   fee_details: z.object({ total: amountSchema, asset: z.string() }).nullish(),
+  withdraw_anchor_account: z.string().nullish(),
+  withdraw_memo: z.string().nullish(),
+  withdraw_memo_type: z.string().nullish(),
 });
 
 function anchorEndpoint(endpoint: string | undefined) {
@@ -131,6 +140,10 @@ async function authenticate(anchor: Awaited<ReturnType<typeof discover>>, key: K
   return token;
 }
 
+function paymentSignature(secret: string, id: string, token: string, expires: number) {
+  return createHmac("sha256", secret).update(`sep24-withdraw:${id}:${token}:${expires}`).digest();
+}
+
 export async function startTransfer(operation: OperationName, amount: string) {
   const anchor = await discover();
   const info = await readInfo(anchor.transfer);
@@ -160,11 +173,15 @@ export async function startTransfer(operation: OperationName, amount: string) {
   if (interactiveUrl.origin !== "https://anchor-ref-ui-testanchor.stellar.org") {
     throw new Error("Invalid interactive anchor origin");
   }
-  return { id: result.id, url: interactiveUrl.href, token, account: key.publicKey() };
+  const secret = process.env.SEP24_TESTNET_SECRET_KEY;
+  const expires = Date.now() + sessionMaxAge * 1000;
+  const paymentProof = secret && operation === "withdraw"
+    ? `${expires}.${paymentSignature(secret, result.id, token, expires).toString("hex")}`
+    : "";
+  return { id: result.id, url: interactiveUrl.href, token, account: key.publicKey(), paymentProof };
 }
 
-export async function getTransfer(id: string, token: string) {
-  const { transfer } = await discover();
+async function readTransfer(transfer: string, id: string, token: string) {
   const url = new URL(`${transfer}/transaction`);
   url.searchParams.set("id", id);
   url.searchParams.set("lang", "es");
@@ -173,4 +190,79 @@ export async function getTransfer(id: string, token: string) {
   );
   if (transaction.id !== id) throw new Error("Unexpected transaction ID");
   return transaction;
+}
+
+export async function getTransfer(id: string, token: string) {
+  const { transfer } = await discover();
+  return readTransfer(transfer, id, token);
+}
+
+function parseMemo(type: string | null | undefined, value: string | null | undefined) {
+  if (value == null) return null;
+  if (type === "id") return Memo.id(value);
+  if (type === "text") return Memo.text(value);
+  if (type === "hash" || type === "return") {
+    const bytes = /^[a-fA-F0-9]{64}$/.test(value) ? Buffer.from(value, "hex") : Buffer.from(value, "base64");
+    return type === "hash" ? Memo.hash(bytes) : Memo.return(bytes);
+  }
+  return null;
+}
+
+export async function sendWithdrawal(id: string, token: string, proof: string) {
+  const secret = process.env.SEP24_TESTNET_SECRET_KEY;
+  const [expiration, signature] = proof.split(".");
+  const expires = Number(expiration);
+  if (!secret || !Number.isSafeInteger(expires) || expires <= Date.now() ||
+    !/^[0-9a-f]{64}$/.test(signature ?? "") ||
+    !timingSafeEqual(Buffer.from(signature, "hex"), paymentSignature(secret, id, token, expires))) {
+    return { error: "No hay una cuenta Testnet configurada para este retiro.", status: 403 } as const;
+  }
+
+  const anchor = await discover();
+  const tx = await readTransfer(anchor.transfer, id, token);
+  const amount = String(tx.amount_in ?? "");
+  const destination = tx.withdraw_anchor_account;
+  if (tx.kind !== "withdrawal" || tx.status !== "pending_user_transfer_start") {
+    return { error: "El retiro ya no está esperando un pago.", status: 409 } as const;
+  }
+  if (tx.amount_in_asset !== `stellar:${assetCode}:${anchor.issuer}` ||
+    !/^\d{1,7}(?:\.\d{1,7})?$/.test(amount) || Number(amount) <= 0 ||
+    !destination || !StrKey.isValidEd25519PublicKey(destination)) {
+    return { error: "El ancla no informó un pago válido en USDC de Testnet.", status: 409 } as const;
+  }
+  const memo = parseMemo(tx.withdraw_memo_type, tx.withdraw_memo);
+  if (!memo) return { error: "El ancla no informó un memo válido.", status: 409 } as const;
+
+  const key = Keypair.fromSecret(secret);
+  const asset = new Asset(assetCode, anchor.issuer);
+  const account = await horizon.loadAccount(key.publicKey());
+  const { records } = await horizon.transactions().forAccount(key.publicKey()).order("desc").limit(200).call();
+  const started = expires - sessionMaxAge * 1000;
+  const memoXdr = memo.toXdrObject().toXdr("base64");
+  for (const record of records) {
+    if (Date.parse(record.created_at) + 60_000 < started) break;
+    if (record.source_account !== key.publicKey() || !record.successful) continue;
+    const prior = TransactionBuilder.fromXDR(record.envelope_xdr, Networks.TESTNET);
+    if (prior instanceof Transaction && prior.memo.toXdrObject().toXdr("base64") === memoXdr &&
+      prior.operations.some((op) => op.type === "payment" && op.destination === destination &&
+        op.asset.equals(asset))) {
+      return { hash: record.hash } as const;
+    }
+  }
+  if (records.length === 200 && Date.parse(records.at(-1)!.created_at) + 60_000 >= started) {
+    return { error: "No pudimos descartar un pago duplicado. Revisá la operación antes de reintentar.", status: 409 } as const;
+  }
+  const balance = account.balances.find((line) => line.asset_type === "credit_alphanum4" &&
+    line.asset_code === assetCode && line.asset_issuer === anchor.issuer);
+  if (!balance || Number(balance.balance) < Number(amount)) {
+    return { error: "No hay suficiente USDC de Testnet. Cargá la misma cuenta antes de retirar.", status: 409 } as const;
+  }
+
+  const payment = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
+    .addOperation(Operation.payment({ destination, asset, amount }))
+    .addMemo(memo)
+    .setTimeout(30)
+    .build();
+  payment.sign(key);
+  return { hash: (await horizon.submitTransaction(payment)).hash } as const;
 }

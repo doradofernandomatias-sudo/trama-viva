@@ -11,13 +11,16 @@ type Limits = {
   fee_fixed?: number;
   fee_percent?: number;
 };
-type Transfer = { id: string; url: string; account: string; requestedAmount: string };
+type Transfer = { id: string; url: string; account: string; canSend: boolean; requestedAmount: string };
 type TransferStatus = {
   status: string;
   amount_in?: string | number | null;
   amount_in_asset?: string | null;
   amount_fee?: string | number | null;
   fee_details?: { total: string | number; asset: string } | null;
+  withdraw_anchor_account?: string | null;
+  withdraw_memo?: string | null;
+  withdraw_memo_type?: string | null;
 };
 
 const labels: Record<string, string> = {
@@ -50,6 +53,10 @@ export default function RetiroPage() {
   const [error, setError] = useState("");
   const [statusError, setStatusError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [paymentError, setPaymentError] = useState("");
+  const [paymentHash, setPaymentHash] = useState("");
+  const awaitingPayment = status?.status === "pending_user_transfer_start" && Boolean(status.withdraw_anchor_account);
   const limits = info?.[operation];
   const normalizedAmount = amount.trim().replace(",", ".");
   const value = Number(normalizedAmount);
@@ -108,6 +115,8 @@ export default function RetiroPage() {
     setBusy(true);
     setError("");
     setStatusError("");
+    setPaymentError("");
+    setPaymentHash("");
     setTransfer(null);
     setStatus(null);
     try {
@@ -123,6 +132,21 @@ export default function RetiroPage() {
       setError(err instanceof Error && err.message ? err.message : "No pudimos iniciar la operación.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function sendPayment(id: string) {
+    setSending(true);
+    setPaymentError("");
+    try {
+      const response = await fetch(`/api/anchor?id=${encodeURIComponent(id)}`, { method: "PUT" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error);
+      setPaymentHash(data.hash);
+    } catch (err) {
+      setPaymentError(err instanceof Error && err.message ? err.message : "No pudimos confirmar el envío.");
+    } finally {
+      setSending(false);
     }
   }
 
@@ -186,7 +210,7 @@ export default function RetiroPage() {
 
           <button
             type="submit"
-            disabled={!valid || busy}
+            disabled={!valid || busy || sending}
             className="w-full rounded-full bg-[#2B5B44] px-5 py-3 text-sm font-semibold text-white hover:bg-[#214735] disabled:opacity-50"
           >
             {busy ? "Conectando con Stellar Testnet…" : "Iniciar operación de prueba"}
@@ -218,6 +242,28 @@ export default function RetiroPage() {
               )}
               {statusError && <p className="text-[#8E2B1D]">{statusError}</p>}
             </div>
+            {awaitingPayment && (
+              <div className="space-y-2 text-sm text-[#57493E]">
+                <p className="break-all">Destino Testnet: {status?.withdraw_anchor_account}</p>
+                {status?.withdraw_memo != null && (
+                  <p className="break-all">Memo ({status.withdraw_memo_type}): {status.withdraw_memo}</p>
+                )}
+                {!transfer.canSend ? (
+                  <p>Para enviar desde Trama Viva, configurá una cuenta Testnet y cargala con USDC de prueba antes de iniciar el retiro.</p>
+                ) : !paymentHash && (
+                  <button
+                    type="button"
+                    onClick={() => void sendPayment(transfer.id)}
+                    disabled={sending}
+                    className="rounded-full bg-[#2B5B44] px-4 py-2 font-semibold text-white hover:bg-[#214735] disabled:opacity-50"
+                  >
+                    {sending ? "Enviando USDC de prueba…" : "Enviar USDC al ancla"}
+                  </button>
+                )}
+              </div>
+            )}
+            {paymentHash && <p role="status" className="break-all text-xs text-[#1E4432]">Pago enviado en Testnet: {paymentHash}</p>}
+            {paymentError && <p role="alert" className="text-sm text-[#8E2B1D]">{paymentError}</p>}
             <details className="text-xs text-[#57493E]">
               <summary>Datos de la operación de prueba</summary>
               <p className="mt-1 break-all">Cuenta Testnet: {transfer.account}</p>

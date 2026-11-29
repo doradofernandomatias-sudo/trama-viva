@@ -105,12 +105,18 @@ npm run dev
 
 Desde `/artesana`, abrí **Probar carga o retiro en pesos (Testnet)**. Elegí la operación, iniciala y abrí el formulario del ancla. Al volver a Trama Viva, el estado de SEP-24 se actualiza automáticamente. Usá solo datos ficticios: el ancla pública de Stellar no opera pesos reales ni toca los fondos del contrato Soroban.
 
-Sin configuración extra, la demo crea una cuenta Testnet por operación, la fondea con Friendbot y abre una trustline de USDC. Esas cuentas sirven para iniciar y seguir el flujo, no para reutilizar los fondos recibidos. Para ensayar también la liquidación en Testnet, configurá `SEP24_TESTNET_SECRET_KEY` en `.env.local` con una cuenta exclusiva de la demo ya fondeada con XLM; para un retiro, esa cuenta necesita USDC de prueba y el envío de Testnet al destino y memo que indique el ancla se hace desde una billetera externa. Nunca uses una clave de Mainnet.
+Sin configuración extra, la demo crea una cuenta Testnet por operación, la fondea con Friendbot y abre una trustline de USDC. Para completar la liquidación desde Trama Viva, configurá `SEP24_TESTNET_SECRET_KEY` en `.env.local` con una cuenta exclusiva de la demo fondeada con XLM y USDC de prueba. Podés cargar USDC (por ejemplo, con [el faucet de Circle](https://faucet.circle.com/)) antes de retirar; la cuenta debe tener una trustline del USDC de Circle en Testnet. Completá el formulario del ancla y volvé a Trama Viva para pulsar **Enviar USDC al ancla**. Sin una cuenta configurada, la página muestra las instrucciones de pago del ancla pero no firma el envío. Nunca uses una clave ni fondos de Mainnet.
+
+La app manda el monto al iniciar SEP-24. Si el formulario de referencia no lo precarga, copiá el monto indicado en Trama Viva; el seguimiento y el pago usan el monto que el ancla confirma después del formulario.
+
+Si una carga queda en procesamiento o el ancla informa `Error(Contract, #10)`, puede faltar USDC en la cuenta pagadora de la propia ancla. Para no depender de esa liquidez durante la demo, fondeá la cuenta de retiro con USDC de Testnet de antemano.
 
 Con la app corriendo localmente, se puede verificar la integración en vivo (inicio y estado de ambos flujos):
 
 ```bash
 SEP24_SMOKE_BASE_URL=http://localhost:3000 node --test tests/stellar-anchor.test.mjs
 ```
+
+Agregá `SEP24_SMOKE_WITHDRAWAL=1` para probar también el envío de 1,2 USDC de Testnet desde la cuenta fondeada configurada.
 
 **Tarifas para evaluar un piloto real:** el [`/info` SEP-24 de Anclap](https://api.anclap.com/transfer24/info) publica para su **token ARS** 10 ARS + 1 % de carga y 10 ARS + 2 % de retiro, con límites de 11 a 500.000 ARS. Por ejemplo, sobre 10.000 ARS son 110 ARS de carga o 210 ARS de retiro, sin contar la conversión. Su [SEP-1](https://api.anclap.com/.well-known/stellar.toml) anuncia SEP-24 y exige verificación de identidad reforzada para rescatar el activo; el [`/info` SEP-6](https://api.anclap.com/transfer6/info) documenta CBU/CVU para retiro bancario. No es una tarifa integral USDC ↔ ARS: antes de un piloto hay que confirmar el tipo de cambio, el spread, la liquidez y el importe neto del paso entre el token ARS y USDC.
