@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Genera/actualiza .env.local a partir de .env.example completando los secretos
 // S... con `stellar keys secret <alias>`. Nunca imprime los secretos completos.
-// Conserva los valores ya presentes en .env.local (ej. NEXT_PUBLIC_TRAMA_VIVA_CONTRACT_ID, GEMINI_API_KEY).
+// Conserva los valores ya presentes en .env.local (ej. NEXT_PUBLIC_TRAMA_VIVA_CONTRACT_ID, XAI_API_KEY).
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { stellar, mask, ROOT } from "./lib/cli.mjs";

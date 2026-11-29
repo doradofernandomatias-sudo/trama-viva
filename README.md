@@ -81,14 +81,28 @@ Consultamos **Stellar Raven** para evaluar si convenía resolver el reparto medi
 # 1. Instalar dependencias
 npm install
 
-# 2. Copiar variables de entorno y configurar claves Testnet + XAI_API_KEY
-cp .env.example .env.local
+# 2. Generar .env.local desde .env.example (completa los secretos S... con `stellar keys secret <alias>`
+#    para las identidades treasury, sala y artesana) y agregar XAI_API_KEY
+node scripts/gen-env-local.mjs        # o: cp .env.example .env.local y completar a mano
 
-# 3. Correr tests del contrato Soroban (dentro de contracts/trama_viva)
-cargo test
+# 3. Correr tests del contrato Soroban (workspace en contracts/)
+cd contracts && cargo test && cd ..
 
 # 4. Iniciar servidor de desarrollo
 npm run dev
 ```
+
+Scripts opcionales contra Testnet (requieren Stellar CLI y `.env.local`):
+
+```bash
+node scripts/setup-trustlines.mjs     # trustline USDC para treasury y sala (artesana queda sin trustline a propósito)
+node scripts/deploy-testnet.mjs       # build + deploy del contrato, guarda NEXT_PUBLIC_TRAMA_VIVA_CONTRACT_ID y regenera packages/trama-viva-client
+node scripts/smoke-testnet.mjs        # flujo completo register → support → claim (Node >= 23.6; usa XLM nativo vía set_token si treasury no tiene USDC)
+```
+
+- **Modo preview:** si faltan `NEXT_PUBLIC_TRAMA_VIVA_CONTRACT_ID`, `TREASURY_SECRET_KEY` o `SALA_SECRET_KEY`, la app no toca la cadena: devuelve hashes simulados con `chainMode: "preview_local"`.
+- **Sin `XAI_API_KEY`:** el pasaporte se arma con un texto de respaldo (`aiSource: "manual_fallback"`); `META_API_KEY` es un proveedor alternativo opcional.
+- **Almacenamiento:** piezas, audios y recibos se guardan como archivos en `.data/` (o en el directorio temporal del sistema si no se puede escribir), no en una base de datos.
+- **Rutas de la app:** `/` (inicio), `/crear` (registro de pieza), `/p/[id]` (pasaporte y apoyo en USDC), `/r/[hash]` (recibo verificable), `/artesana` (saldo custodiado y retiro).
 
 > **Nota transparente:** Proyecto desplegado sobre **Stellar Testnet** utilizando tokens demostrativos sin valor monetario real para validación tecnológica y de experiencia de usuario en campo.
