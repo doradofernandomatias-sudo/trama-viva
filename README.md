@@ -104,3 +104,19 @@ npm run dev
 ```
 
 > **Nota transparente:** Proyecto desplegado sobre **Stellar Testnet** utilizando tokens demostrativos sin valor monetario real para validación tecnológica y de experiencia de usuario en campo.
+
+### Demo de conversión a pesos
+
+En `/artesana`, elegí **Convertir a Pesos (demo)** y abrí el retiro SEP-24. Si tenés saldo pendiente, se sugiere ese monto; ajustalo a los límites de prueba que muestra la app. Completá el formulario del ancla con datos ficticios y volvé a la app. La demo no modifica el `claim` de Soroban ni acredita pesos reales. El ancla recibe el monto de la app; si su formulario no lo precarga, ingresalo allí. El seguimiento y el pago usan el importe confirmado por el ancla.
+
+Para habilitar **Enviar USDC al ancla**, configurá `SEP24_TESTNET_SECRET_KEY` en `.env.local` con una cuenta exclusiva de Testnet. Fondeala con XLM, habilitá la trustline de Circle USDC de Testnet y cargá USDC de prueba antes de presentar (por ejemplo, con el [faucet de Circle](https://faucet.circle.com/)). Sin esa clave se muestran el destino y el memo, pero no se firma el envío. Si el depósito falla con `Error(Contract, #10)`, el ancla de prueba puede no tener USDC suficiente para pagarlo; no dependas de un depósito en vivo para fondear el retiro.
+
+La referencia de pesos usa una búsqueda de rutas de solo lectura en Stellar Mainnet para los tokens Circle USDC y Anclap ARS; si no hay ruta, muestra una referencia fija identificada como tal, sin prometer un importe bancario. El [`/info` de Anclap](https://api.anclap.com/transfer24/info) publica 10 ARS + 1 % de carga y 10 ARS + 2 % de retiro para el token ARS, no el spread total USDC ↔ ARS.
+
+Con la app corriendo:
+
+```bash
+SEP24_SMOKE_BASE_URL=http://localhost:3000 node --test tests/stellar-anchor.test.mjs
+```
+
+Agregá `SEP24_SMOKE_WITHDRAWAL=1` para verificar también el retiro con 1,2 USDC de una cuenta de prueba fondeada.

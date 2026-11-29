@@ -33,7 +33,11 @@ interface ClaimResult {
   chainMode: "soroban_testnet" | "preview_local";
 }
 
-const ARS_PER_USDC_REF = 1215;
+interface ArsReference {
+  amountUsdc: string;
+  grossArs: number;
+  source: "stellar_market" | "static_reference";
+}
 
 export default function ArtesanaClaimPage() {
   const [status, setStatus] = useState<PendingStatus | null>(null);
@@ -52,7 +56,12 @@ export default function ArtesanaClaimPage() {
   const [payoutRail, setPayoutRail] = useState<"usdc_wallet" | "sep24_ars">(
     "usdc_wallet"
   );
-  const [aliasArs, setAliasArs] = useState("fabricio.artesano.salta");
+  const [arsReference, setArsReference] = useState<ArsReference | null>(null);
+  const pendingUsdc = status?.pendingUsdcFormatted;
+  const retiroHref = pendingUsdc && Number(pendingUsdc) > 0
+    ? `/retiro?mode=withdraw&amount=${encodeURIComponent(pendingUsdc)}`
+    : "/retiro?mode=withdraw";
+  const activeReference = arsReference?.amountUsdc === pendingUsdc ? arsReference : null;
 
   async function refreshPendingBalance() {
     setLoadingBalance(true);
@@ -90,6 +99,19 @@ export default function ArtesanaClaimPage() {
       window.removeEventListener("trama-auth-change", syncLocal);
     };
   }, []);
+
+  useEffect(() => {
+    if (!pendingUsdc || Number(pendingUsdc) <= 0) return;
+    const controller = new AbortController();
+    fetch(`/api/anchor?quoteUsdc=${encodeURIComponent(pendingUsdc)}`, { signal: controller.signal })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = await res.json() as Omit<ArsReference, "amountUsdc">;
+        if (!controller.signal.aborted) setArsReference({ ...data, amountUsdc: pendingUsdc });
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [pendingUsdc]);
 
   async function handleRegisterPasskey() {
     setError(null);
@@ -136,11 +158,6 @@ export default function ArtesanaClaimPage() {
       setLoading(false);
     }
   }
-
-  const pendingUsdcNum = Number(status?.pendingUsdcFormatted || "0");
-  const estimatedArs = Math.round(pendingUsdcNum * ARS_PER_USDC_REF * 0.992).toLocaleString(
-    "es-AR"
-  );
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-8 sm:py-12">
@@ -199,9 +216,11 @@ export default function ArtesanaClaimPage() {
               ? "Consultando red…"
               : `${status?.pendingUsdcFormatted || "0.00"} USDC`}
           </p>
-          {pendingUsdcNum > 0 && (
+          {activeReference && (
             <p className="mt-1 text-xs font-medium text-[#2B5B44]">
-              Equivalente estimado vía Anchor SEP-24: ~{estimatedArs} ARS (spread 0,8 %)
+              Referencia bruta: ≈ {activeReference.grossArs.toLocaleString("es-AR", { maximumFractionDigits: 2 })} tokens ARS
+              {activeReference.source === "stellar_market" ? " según el mercado de Stellar" : " con un tipo de cambio fijo de referencia"}.
+              No incluye comisiones y no es una cotización bancaria.
             </p>
           )}
           {status?.artisanAddress && (
@@ -280,47 +299,50 @@ export default function ArtesanaClaimPage() {
               }`}
             >
               <p className="font-semibold text-[#191411]">
-                🏦 Convertir a Pesos en mi Alias / CVU
+                🏦 Convertir a Pesos (demo)
               </p>
               <p className="mt-0.5 text-[11px] text-[#6B5B4E]">
-                Ejecuta claim() en Soroban y liquida a ARS vía rampa SEP-24.
+                Probá el retiro SEP-24 con el ancla de Stellar Testnet.
               </p>
             </button>
           </div>
 
           {payoutRail === "sep24_ars" && (
-            <div className="mt-3 rounded-xl border border-[#D8C8B4] bg-white p-3">
-              <label className="block text-[11px] font-semibold text-[#4B3E35]">
-                Alias o CVU / CBU de destino (Banco Macro / Mercado Pago):
-              </label>
-              <input
-                type="text"
-                value={aliasArs}
-                onChange={(e) => setAliasArs(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-[#CBB8A1] px-3 py-1.5 font-mono text-xs text-[#191411]"
-              />
+            <div className="mt-3 space-y-2 rounded-xl border border-[#D8C8B4] bg-white p-3 text-[#4B3E35]">
+              <p>La demo usa USDC de prueba, no mueve tu saldo Soroban ni acredita pesos en un CBU/CVU.</p>
+              <p>
+                <a href="https://api.anclap.com/transfer24/info" className="font-semibold underline">Tarifas SEP-24 de Anclap</a>
+                {" "}para su token ARS: carga 10 ARS + 1 %; retiro 10 ARS + 2 %. No incluyen el cambio a USDC, cuyo spread no está publicado.
+              </p>
             </div>
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={handleClaim}
-          disabled={
-            loading ||
-            loadingBalance ||
-            (status !== null && status.pendingStroops === "0")
-          }
-          className="mt-6 w-full cursor-pointer rounded-full bg-[#23533D] px-6 py-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#1B402F] disabled:opacity-50"
-        >
-          {loading
-            ? "Verificando autorización y retirando desde Soroban…"
-            : status?.pendingStroops === "0"
-            ? "Sin saldo pendiente por retirar (0.00 USDC)"
-            : payoutRail === "sep24_ars"
-            ? `Retirar ${status?.pendingUsdcFormatted || ""} USDC → Alias ${aliasArs} (~${estimatedArs} ARS)`
-            : `Retirar ${status?.pendingUsdcFormatted || ""} USDC directo a mi cuenta Stellar`}
-        </button>
+        {payoutRail === "sep24_ars" ? (
+          <Link
+            href={retiroHref}
+            className="mt-6 block w-full rounded-full bg-[#23533D] px-6 py-4 text-center text-sm font-semibold text-white shadow-sm transition hover:bg-[#1B402F]"
+          >
+            Abrir retiro SEP-24 de prueba →
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={handleClaim}
+            disabled={
+              loading ||
+              loadingBalance ||
+              (status !== null && status.pendingStroops === "0")
+            }
+            className="mt-6 w-full cursor-pointer rounded-full bg-[#23533D] px-6 py-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#1B402F] disabled:opacity-50"
+          >
+            {loading
+              ? "Verificando autorización y retirando desde Soroban…"
+              : status?.pendingStroops === "0"
+              ? "Sin saldo pendiente por retirar (0.00 USDC)"
+              : `Retirar ${status?.pendingUsdcFormatted || ""} USDC directo a mi cuenta Stellar`}
+          </button>
+        )}
 
         {error && (
           <div className="mt-4 rounded-2xl border border-[#C94A38]/40 bg-[#FDF0ED] p-3.5 text-xs text-[#8E2B1D]">
@@ -333,11 +355,6 @@ export default function ArtesanaClaimPage() {
             <p className="text-sm font-semibold">
               ✓ Retiro confirmado en Stellar: {result.claimedUsdcFormatted} USDC
             </p>
-            {payoutRail === "sep24_ars" && (
-              <p className="mt-1 text-xs text-[#2B5B44]">
-                Orden de salida SEP-24 asociada al alias <strong>{aliasArs}</strong>.
-              </p>
-            )}
             <p className="mt-1 font-mono text-[11px] break-all">
               Hash Tx: {result.txHash}
             </p>

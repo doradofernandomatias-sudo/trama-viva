@@ -100,7 +100,7 @@ export const UI_COPY: Record<Language, UiCopy> = {
     tabDonate: "💛 Donación / Apoyo",
     buyTitle: "Pagar esta pieza en dólares digitales",
     buyDescription:
-      "Liquidación en 5 segundos sin recargo de tarjeta extranjera (~10,9 %): una sola operación reparte en el acto entre la autora y la sala.",
+      "Liquidación en 5 segundos: una sola operación reparte en el acto entre la autora y la sala.",
     buyPriceLabel: "Valor a abonar en mostrador (USDC):",
     donateTitle: "Enviar reconocimiento directo a su creador/a",
     donateDescription:
@@ -173,7 +173,7 @@ export const UI_COPY: Record<Language, UiCopy> = {
     tabDonate: "💛 Tip / Donate",
     buyTitle: "Pay for this piece in digital dollars",
     buyDescription:
-      "Settles in 5 seconds avoiding foreign card surcharges (~10.9%): one atomic transaction splits payment between the maker and the hall.",
+      "Settles in 5 seconds: one atomic transaction splits payment between the maker and the hall.",
     buyPriceLabel: "Counter checkout amount (USDC):",
     donateTitle: "Send a direct tip or appreciation",
     donateDescription:
@@ -243,7 +243,7 @@ export const UI_COPY: Record<Language, UiCopy> = {
     tabDonate: "💛 Doação / Apoio",
     buyTitle: "Pagar por esta peça em dólares digitais",
     buyDescription:
-      "Liquidação em 5 segundos sem taxas de cartão internacional (~10,9%): uma única transação divide na hora entre quem fez e a sala.",
+      "Liquidação em 5 segundos: uma única transação divide na hora entre quem fez e a sala.",
     buyPriceLabel: "Valor da peça no balcão (USDC):",
     donateTitle: "Enviar reconhecimento ou doação direta",
     donateDescription:

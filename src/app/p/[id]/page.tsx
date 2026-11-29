@@ -905,13 +905,18 @@ function PiecePublicInner({
                   ))}
                 </div>
                 <span className="font-mono font-semibold text-[#1E4432]">
+                  Referencia de demo:{" "}
                   {fiatCurrency === "BRL"
                     ? `~R$ ${(effectiveAmount * 5.82).toFixed(2)} → ${effectiveAmount} USDC`
                     : fiatCurrency === "EUR"
                     ? `~€ ${(effectiveAmount * 0.93).toFixed(2)} → ${effectiveAmount} USDC`
-                    : `${effectiveAmount.toFixed(2)} USD → ${effectiveAmount} USDC`}{" "}
-                  (0,8% vs 10,9% tarjeta)
+                    : `${effectiveAmount.toFixed(2)} USD → ${effectiveAmount} USDC`}
                 </span>
+                <p className="basis-full">
+                  No se cobra en moneda local en esta demo.{" "}
+                  <a href="https://api.anclap.com/transfer24/info" className="font-semibold underline">Anclap publica</a>
+                  {" "}una comisión de carga de 10 ARS + 1 % para su token ARS. El spread de conversión con USDC no está publicado.
+                </p>
               </div>
             )}
           </div>
