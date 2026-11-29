@@ -11,9 +11,11 @@ type Limits = {
   fee_fixed?: number;
   fee_percent?: number;
 };
-type Transfer = { id: string; url: string; account: string };
+type Transfer = { id: string; url: string; account: string; requestedAmount: string };
 type TransferStatus = {
   status: string;
+  amount_in?: string | number | null;
+  amount_in_asset?: string | null;
   amount_fee?: string | number | null;
   fee_details?: { total: string | number; asset: string } | null;
 };
@@ -116,7 +118,7 @@ export default function RetiroPage() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error);
-      setTransfer(data);
+      setTransfer({ ...data, requestedAmount: normalizedAmount });
     } catch (err) {
       setError(err instanceof Error && err.message ? err.message : "No pudimos iniciar la operación.");
     } finally {
@@ -198,8 +200,16 @@ export default function RetiroPage() {
             <a href={transfer.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-[#2B5B44] underline">
               Abrir formulario del ancla en otra ventana ↗
             </a>
+            {(!status || status.status === "incomplete") && status?.amount_in == null && (
+              <p className="text-sm text-[#57493E]">
+                Si el formulario pide el monto, ingresá {transfer.requestedAmount} USDC de prueba.
+              </p>
+            )}
             <div role="status" className="text-sm text-[#1E4432]">
               <strong>Estado: </strong>{status ? labels[status.status] ?? status.status : "Consultando…"}
+              {status?.amount_in != null && (
+                <p>Monto de entrada informado por el ancla: {money.format(Number(status.amount_in))} {status.amount_in_asset?.split(":")[1] ?? "USDC"}.</p>
+              )}
               {status?.fee_details && (
                 <p>Comisión informada por el ancla: {status.fee_details.total} ({status.fee_details.asset.split(":")[1] ?? status.fee_details.asset}).</p>
               )}
