@@ -100,3 +100,17 @@ npm run dev
 ```
 
 > **Nota transparente:** Proyecto desplegado sobre **Stellar Testnet** utilizando tokens demostrativos sin valor monetario real para validación tecnológica y de experiencia de usuario en campo.
+
+### Demo de carga y retiro en pesos
+
+Desde `/artesana`, abrí **Probar carga o retiro en pesos (Testnet)**. Elegí la operación, iniciala y abrí el formulario del ancla. Al volver a Trama Viva, el estado de SEP-24 se actualiza automáticamente. Usá solo datos ficticios: el ancla pública de Stellar no opera pesos reales ni toca los fondos del contrato Soroban.
+
+Sin configuración extra, la demo crea una cuenta Testnet por operación, la fondea con Friendbot y abre una trustline de USDC. Esas cuentas sirven para iniciar y seguir el flujo, no para reutilizar los fondos recibidos. Para ensayar también la liquidación en Testnet, configurá `SEP24_TESTNET_SECRET_KEY` en `.env.local` con una cuenta exclusiva de la demo ya fondeada con XLM; para un retiro, esa cuenta necesita USDC de prueba y el envío de Testnet al destino y memo que indique el ancla se hace desde una billetera externa. Nunca uses una clave de Mainnet.
+
+Con la app corriendo localmente, se puede verificar la integración en vivo (inicio y estado de ambos flujos):
+
+```bash
+SEP24_SMOKE_BASE_URL=http://localhost:3000 node --test tests/stellar-anchor.test.mjs
+```
+
+**Tarifas para evaluar un piloto real:** el [`/info` SEP-24 de Anclap](https://api.anclap.com/transfer24/info) publica para su **token ARS** 10 ARS + 1 % de carga y 10 ARS + 2 % de retiro, con límites de 11 a 500.000 ARS. Por ejemplo, sobre 10.000 ARS son 110 ARS de carga o 210 ARS de retiro, sin contar la conversión. Su [SEP-1](https://api.anclap.com/.well-known/stellar.toml) anuncia SEP-24 y exige verificación de identidad reforzada para rescatar el activo; el [`/info` SEP-6](https://api.anclap.com/transfer6/info) documenta CBU/CVU para retiro bancario. No es una tarifa integral USDC ↔ ARS: antes de un piloto hay que confirmar el tipo de cambio, el spread, la liquidez y el importe neto del paso entre el token ARS y USDC.

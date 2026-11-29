@@ -186,6 +186,10 @@ export default function ArtesanaClaimPage() {
           </div>
         )}
 
+        <Link href="/retiro" className="mt-4 inline-block text-sm font-semibold text-[#2B5B44] underline">
+          Probar carga o retiro en pesos (Testnet) →
+        </Link>
+
         {result && (
           <div className="mt-6 rounded-2xl border border-[#2B5B44]/35 bg-white p-4 text-xs text-[#1E4432]">
             <p className="text-sm font-semibold">
